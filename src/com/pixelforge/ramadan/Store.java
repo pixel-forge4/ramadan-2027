@@ -129,7 +129,7 @@ public class Store {
             boolean allDone = sp.getBoolean("gall", false);
             SharedPreferences.Editor e = sp.edit().putLong("gday", todayMs()).putBoolean("gall", false);
             if (last > 0 && !allDone) e.putInt("streak", 0);
-            for (int i = 0; i < Adhkar.GOALS.length; i++) e.putBoolean("g" + i, false);
+            for (int i = 0; i < goalCount(); i++) e.putBoolean("g" + i, false);
             e.apply();
         }
     }
@@ -138,10 +138,47 @@ public class Store {
         goalRollover();
         sp.edit().putBoolean("g" + i, !sp.getBoolean("g" + i, false)).apply();
         boolean all = true;
-        for (int k = 0; k < Adhkar.GOALS.length; k++) if (!sp.getBoolean("g" + k, false)) all = false;
+        for (int k = 0; k < goalCount(); k++) if (!sp.getBoolean("g" + k, false)) all = false;
         if (all && !sp.getBoolean("gall", false)) {
             sp.edit().putBoolean("gall", true).putInt("streak", sp.getInt("streak", 0) + 1).apply();
         } else if (!all) sp.edit().putBoolean("gall", false).apply();
     }
     public int streak() { goalRollover(); return sp.getInt("streak", 0); }
+
+    // --- goals the owner adds himself, kept after the six built-in ones ---
+    public String[] userGoals() {
+        if (sp == null) return new String[0];
+        String s = sp.getString("ugoals", "");
+        if (s == null || s.length() == 0) return new String[0];
+        return s.split("\n");
+    }
+
+    public int goalCount() { return Adhkar.GOALS.length + userGoals().length; }
+
+    public String goalText(int i) {
+        if (i < 0) return "";
+        if (i < Adhkar.GOALS.length) return Adhkar.GOALS[i][0];
+        String[] u = userGoals();
+        int k = i - Adhkar.GOALS.length;
+        return k < u.length ? u[k] : "";
+    }
+
+    // Appends one typed goal. Returns false when it is blank, already on the list, or the list is full.
+    public boolean addGoal(String text) {
+        if (sp == null || text == null) return false;
+        String t = text.trim().replace('\n', ' ').replace('\r', ' ');
+        while (t.indexOf("  ") >= 0) t = t.replace("  ", " ");
+        if (t.length() == 0) return false;
+        if (t.length() > 80) t = t.substring(0, 80).trim();
+        int n = goalCount();
+        if (n >= 40) return false;
+        for (int i = 0; i < n; i++) if (goalText(i).equals(t)) return false;
+        String[] u = userGoals();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < u.length; i++) { if (i > 0) b.append('\n'); b.append(u[i]); }
+        if (b.length() > 0) b.append('\n');
+        b.append(t);
+        sp.edit().putString("ugoals", b.toString()).apply();
+        return true;
+    }
 }
