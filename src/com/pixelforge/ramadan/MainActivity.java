@@ -7,11 +7,21 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 
 public class MainActivity extends Activity {
     RView view;
+    EditText goalEdit;
 
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -71,7 +81,7 @@ public class MainActivity extends Activity {
                 else startRadio(RadioService.ACTION_TOGGLE, -1);
             }
         };
-        setContentView(view);
+        buildRoot();
         new Thread(new Runnable() {
             public void run() {
                 Quran.load(MainActivity.this);
@@ -98,6 +108,84 @@ public class MainActivity extends Activity {
             Intent i = new Intent(this, RadioService.class).setAction(RadioService.ACTION_SEEK).putExtra(RadioService.EXTRA_MS, ms);
             startService(i);
         } catch (Throwable t) {}
+    }
+
+    // The canvas draws the add-goal sheet; a transparent text field sits on its field so the
+    // system keyboard does the typing, and the typed text is drawn by that field.
+    void buildRoot() {
+        final FrameLayout root = new FrameLayout(this);
+        root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        final float dp = getResources().getDisplayMetrics().density;
+        goalEdit = new EditText(this);
+        goalEdit.setBackground(null);
+        goalEdit.setTextColor(0xFFF3ECDD);
+        goalEdit.setTextSize(13.5f);
+        goalEdit.setTypeface(Design.plex);
+        goalEdit.setSingleLine(true);
+        goalEdit.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        goalEdit.setPadding((int) (12 * dp), 0, (int) (12 * dp), 0);
+        goalEdit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        goalEdit.setVisibility(View.GONE);
+        root.addView(goalEdit, new FrameLayout.LayoutParams(1, 1));
+        setContentView(root);
+
+        view.onGoalOpen = new Runnable() {
+            public void run() {
+                if (goalEdit == null) return;
+                android.graphics.RectF f = view.ren.goalField;
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) goalEdit.getLayoutParams();
+                lp.width = (int) f.width();
+                lp.height = (int) f.height();
+                lp.leftMargin = (int) f.left;
+                lp.topMargin = (int) f.top;
+                goalEdit.setLayoutParams(lp);
+                goalEdit.setText("");
+                goalEdit.setVisibility(View.VISIBLE);
+                goalEdit.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(goalEdit, InputMethodManager.SHOW_IMPLICIT);
+            }
+        };
+        view.onGoalCommit = new Runnable() {
+            public void run() {
+                if (goalEdit == null || view == null) return;
+                String t = goalEdit.getText() == null ? "" : goalEdit.getText().toString();
+                if (view.st.addGoal(t)) { view.scrollToBottom(); view.closeGoalAdd(); }
+                else view.invalidate();
+            }
+        };
+        view.onGoalClose = new Runnable() {
+            public void run() {
+                if (goalEdit == null) return;
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(goalEdit.getWindowToken(), 0);
+                goalEdit.setText("");
+                goalEdit.setVisibility(View.GONE);
+            }
+        };
+        goalEdit.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable e) {
+                if (view == null) return;
+                view.ren.goalDraft = e.toString();
+                view.invalidate();
+            }
+        });
+        goalEdit.setOnEditorActionListener(new android.widget.TextView.OnEditorActionListener() {
+            public boolean onEditorAction(android.widget.TextView v, int actionId, android.view.KeyEvent ev) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    if (view != null && view.onGoalCommit != null) view.onGoalCommit.run();
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    public void onBackPressed() {
+        if (view != null && view.ren.goalAdd) { view.closeGoalAdd(); return; }
+        super.onBackPressed();
     }
 
     void startRadio(String action, int index) {
