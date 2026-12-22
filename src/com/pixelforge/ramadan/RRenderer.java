@@ -29,6 +29,10 @@ public class RRenderer {
     public RectF[] radioRows = new RectF[Radio.NAMES.length];
     public float scrollRequest = -1;
     public RectF btnBookmark = new RectF();
+    public RectF btnAddGoal = new RectF(), goalCard = new RectF(), goalField = new RectF(),
+            goalOk = new RectF(), goalCancel = new RectF();
+    public boolean goalAdd;
+    public String goalDraft = "";
     public RectF btnBack = new RectF(), btnSurahOpen = new RectF(), btnResume = new RectF();
     boolean sabah = true;
 
@@ -38,7 +42,7 @@ public class RRenderer {
             btnP1 = new RectF(), btnP5 = new RectF(), btnP20 = new RectF(), btnReset = new RectF(),
             btnK1 = new RectF(), btnK2 = new RectF(), btnSabah = new RectF(), btnMasaa = new RectF();
     public ArrayList<RectF> items = new ArrayList<RectF>();
-    public float contentH, topPad;
+    public float contentH, topPad, scrollMax = -1;
     String footerText;
 
     public void compute(int W, int H) {
@@ -132,7 +136,7 @@ public class RRenderer {
     }
 
     public void draw(Canvas c, Store st, int scr, float scroll, boolean sab, long now) {
-        screen = scr; sabah = sab;
+        screen = scr; sabah = sab; scrollMax = -1;
         d.background(c);
         items.clear();
         footerText = null;
@@ -150,6 +154,7 @@ public class RRenderer {
         d.nav(c, active, TAB_LABELS);
         if (footerText != null)
             d.text(c, footerText, w / 2f, h - d.sp(Design.S_M + 64 + 30), Design.T_META, Design.plex, Design.M2, Paint.Align.CENTER, false);
+        if (goalAdd && scr == 4) drawGoalSheet(c, st);
     }
 
     static int nextIndex(double[] t, double minutes) {
@@ -353,12 +358,25 @@ public class RRenderer {
 
         y = ringBlock(c, y, Math.min(1f, st.streak() / 30f), "السلسلة", String.valueOf(st.streak()), "يوم", "متتالي");
 
-        int done = 0;
-        for (int i = 0; i < Adhkar.GOALS.length; i++) if (st.goal(i)) done++;
+        int n = st.goalCount(), done = 0;
+        for (int i = 0; i < n; i++) if (st.goal(i)) done++;
         y = chipsBlock(c, y + d.sp(Design.S_M), new RectF(), new RectF(),
-                "أُنجز اليوم", String.valueOf(done), "الباقي", String.valueOf(Adhkar.GOALS.length - done),
+                "أُنجز اليوم", String.valueOf(done), "الباقي", String.valueOf(n - done),
                 false, false) + d.sp(Design.S_XL);
-        d.caption(c, y, "أهداف اليوم");
+        // Caption with the add control sitting at the right end of its hairline.
+        float capY = y, tw = d.textW("أهداف اليوم", Design.T_CAPTION, Design.kufi, false), cx = w / 2f;
+        float addR = d.sp(15), addCx = w - d.sp(Design.S_L) - addR, addCy = capY - d.sp(7);
+        btnAddGoal.set(addCx - addR - d.sp(6), addCy - addR - d.sp(6), addCx + addR + d.sp(6), addCy + addR + d.sp(6));
+        d.text(c, "أهداف اليوم", cx, capY, Design.T_CAPTION, Design.kufi, 0xB3C8A45C, Paint.Align.CENTER, false);
+        d.p.setStyle(Paint.Style.STROKE); d.p.setStrokeWidth(d.sp(1)); d.p.setColor(0x2EC8A45C);
+        c.drawLine(d.sp(18), capY - d.sp(4), cx - tw / 2 - d.sp(12), capY - d.sp(4), d.p);
+        c.drawLine(cx + tw / 2 + d.sp(12), capY - d.sp(4), addCx - addR - d.sp(8), capY - d.sp(4), d.p);
+        d.p.setStyle(Paint.Style.FILL);
+        pCircle(c, addCx, addCy, addR, 0x1FC8A45C, 0x8CD6B265);
+        d.p.setStyle(Paint.Style.STROKE); d.p.setStrokeWidth(d.sp(1.7f)); d.p.setColor(Design.GOLD_LBL);
+        c.drawLine(addCx - d.sp(6), addCy, addCx + d.sp(6), addCy, d.p);
+        c.drawLine(addCx, addCy - d.sp(6), addCx, addCy + d.sp(6), d.p);
+        d.p.setStyle(Paint.Style.FILL);
 
         float startY = y + d.sp(Design.S_M), rowH = d.sp(56), rgap = d.sp(8);
         float iy = startY - scroll;
@@ -369,14 +387,17 @@ public class RRenderer {
         float visH = contentBottom() - listTop;
         int fullRows = Math.max(1, (int) Math.floor((visH + rgap) / (rowH + rgap)));
         float listBottom = Math.min(contentBottom(), startY + fullRows * (rowH + rgap) - rgap);
+        // The list starts below the ring and the chips, so its scroll range is its own height
+        // minus the window the clip leaves, not the whole screen's.
+        scrollMax = Math.max(0, (n * (rowH + rgap) - rgap) - (listBottom - listTop));
         c.save();
         c.clipRect(0, listTop, w, listBottom);
-        for (int i = 0; i < Adhkar.GOALS.length; i++) {
+        for (int i = 0; i < n; i++) {
             RectF r = new RectF(d.sp(Design.S_L), iy, w - d.sp(Design.S_L), iy + rowH);
             items.add(r);
             boolean ok = st.goal(i);
             d.surface(c, r, d.sp(Design.R_ROW), ok ? 0x1A4B7A5E : 0x0AFFFFFF, ok ? 0x0A4B7A5E : 0x03FFFFFF, ok ? 0x554B7A5E : 0x14FFFFFF);
-            d.text(c, Adhkar.GOALS[i][0], r.right - d.sp(14), r.centerY() + d.sp(5), Design.T_ROW, Design.kufi, ok ? Design.M1 : 0xFFDCD5C6, Paint.Align.RIGHT, false);
+            d.text(c, st.goalText(i), r.right - d.sp(14), r.centerY() + d.sp(5), Design.T_ROW, Design.kufi, ok ? Design.M1 : 0xFFDCD5C6, Paint.Align.RIGHT, false);
             float cb = d.sp(13), cxr = r.left + d.sp(24), cyr = r.centerY();
             d.p.setStyle(Paint.Style.STROKE); d.p.setStrokeWidth(d.sp(1.6f)); d.p.setColor(ok ? 0xFF3E9B6E : 0x8CC8A45C);
             c.drawRoundRect(new RectF(cxr - cb, cyr - cb, cxr + cb, cyr + cb), d.sp(6), d.sp(6), d.p);
@@ -395,6 +416,36 @@ public class RRenderer {
         float fy = iy + d.sp(Design.S_M);
         d.text(c, st.method().name(true), w / 2f, fy, Design.T_META, Design.plex, Design.M4, Paint.Align.CENTER, false);
         contentH = fy - startY + scroll + d.sp(30);
+    }
+
+    // Positions the add sheet without drawing it, so the activity can put its text field
+    // exactly on top of the drawn one.
+    public void layoutGoalSheet() {
+        float pad = d.sp(Design.S_L);
+        float cw = w - 2 * d.sp(Design.S_XL);
+        float left = (w - cw) / 2f;
+        float ch = d.sp(196);
+        float top = h * 0.20f;
+        goalCard.set(left, top, left + cw, top + ch);
+        goalField.set(left + pad, top + d.sp(60), left + cw - pad, top + d.sp(112));
+        float gap = d.sp(Design.S_S), bw = (goalField.width() - gap) / 2f;
+        goalOk.set(goalField.right - bw, top + ch - d.sp(58), goalField.right, top + ch - d.sp(12));
+        goalCancel.set(goalField.left, goalOk.top, goalField.left + bw, goalOk.bottom);
+    }
+
+    void drawGoalSheet(Canvas c, Store st) {
+        layoutGoalSheet();
+        d.p.setStyle(Paint.Style.FILL); d.p.setColor(0xD9070D1C);
+        c.drawRect(0, 0, w, h, d.p);
+        d.surface(c, goalCard, d.sp(16), 0xFF101B33, 0xFF0B1426, 0x66D6B265);
+        d.text(c, "هدف جديد", w / 2f, goalCard.top + d.sp(38), Design.T_TITLE, Design.kufiB, 0xFFEFD79A, Paint.Align.CENTER, false);
+        d.surface(c, goalField, d.sp(12), 0x14FFFFFF, 0x08FFFFFF, 0x38C8A45C);
+        if (goalDraft == null || goalDraft.length() == 0)
+            d.text(c, "اكتب هدفك", goalField.right - d.sp(14), goalField.centerY() + d.sp(5), 13.5f, Design.plex, 0x88A9B5CC, Paint.Align.RIGHT, false);
+        d.button(c, goalOk, true);
+        d.text(c, "أضف", goalOk.centerX(), goalOk.centerY() + d.sp(6), Design.T_CHIP_LABEL, Design.kufiB, 0xFF0B1426, Paint.Align.CENTER, false);
+        d.button(c, goalCancel, false);
+        d.text(c, "إلغاء", goalCancel.centerX(), goalCancel.centerY() + d.sp(5), Design.T_CHIP_LABEL, Design.kufiB, Design.M2, Paint.Align.CENTER, false);
     }
 
     void backChevron(Canvas c) {
