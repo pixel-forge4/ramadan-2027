@@ -14,7 +14,7 @@ public class RView extends View {
     float scroll = 0;
     float downX, downY, startScroll;
     boolean movedFinger;
-    public Runnable onSearch, onNearest, onQuranSearch;
+    public Runnable onSearch, onNearest, onQuranSearch, onGoalOpen, onGoalCommit, onGoalClose;
 
     public interface RadioUi { void play(int i); void toggle(); }
     public RadioUi radioUi;
@@ -48,12 +48,14 @@ public class RView extends View {
             scroll = ren.scrollRequest;
             ren.scrollRequest = -1;
             ren.pendingAyah = -1;
+            clampScroll();
             postInvalidate();
         }
     }
 
     void clampScroll() {
-        float max = Math.max(0, ren.contentH - (ren.contentBottom() - ren.topPad - ren.h * 0.07f));
+        float max = ren.scrollMax >= 0 ? ren.scrollMax
+                : Math.max(0, ren.contentH - (ren.contentBottom() - ren.topPad - ren.h * 0.07f));
         if (scroll < 0) scroll = 0;
         if (scroll > max) scroll = max;
     }
@@ -66,7 +68,7 @@ public class RView extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (Math.abs(y - downY) > 12 || Math.abs(x - downX) > 12) movedFinger = true;
-                if (movedFinger && (screen == 3 || screen == 4 || screen == 5 || screen == 6 || showSources)) {
+                if (movedFinger && !ren.goalAdd && (screen == 3 || screen == 4 || screen == 5 || screen == 6 || showSources)) {
                     scroll = startScroll - (y - downY);
                     clampScroll();
                     invalidate();
@@ -80,7 +82,21 @@ public class RView extends View {
         return super.onTouchEvent(e);
     }
 
+    public void scrollToBottom() { ren.scrollRequest = 1000000f; postInvalidate(); }
+
+    public void closeGoalAdd() {
+        ren.goalAdd = false;
+        ren.goalDraft = "";
+        if (onGoalClose != null) onGoalClose.run();
+        invalidate();
+    }
+
     void tap(float x, float y) {
+        if (ren.goalAdd) {
+            if (ren.goalOk.contains(x, y)) { if (onGoalCommit != null) onGoalCommit.run(); return; }
+            if (ren.goalCancel.contains(x, y) || !ren.goalCard.contains(x, y)) closeGoalAdd();
+            return;
+        }
         boolean inNav = y > ren.contentBottom();
         // tabs
         for (int i = 0; i < 5; i++)
@@ -212,7 +228,15 @@ public class RView extends View {
         }
         if (screen == 4) {
             if (inNav) return;
-            for (int i = 0; i < ren.items.size() && i < Adhkar.GOALS.length; i++)
+            if (ren.btnAddGoal.contains(x, y)) {
+                ren.goalAdd = true;
+                ren.goalDraft = "";
+                ren.layoutGoalSheet();
+                invalidate();
+                if (onGoalOpen != null) onGoalOpen.run();
+                return;
+            }
+            for (int i = 0; i < ren.items.size() && i < st.goalCount(); i++)
                 if (ren.items.get(i).contains(x, y)) {
                     st.toggleGoal(i);
                     invalidate();
