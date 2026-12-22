@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Design.loadFonts(this);
+        autoCityOnce();
         view = new RView(this);
         view.onSearch = new Runnable() {
             public void run() { openPicker(false); }
@@ -158,5 +159,33 @@ public class MainActivity extends Activity {
     protected void onPause() {
         try { unregisterReceiver(radioRx); } catch (Throwable t) {}
         super.onPause();
+    }
+
+    // First launch only: start on the nearest city when the phone already holds a coarse fix.
+    // No permission request and no dialog: if the permission is not granted, or nothing is
+    // cached, the stored or default city stands and the picker is one tap away.
+    void autoCityOnce() {
+        try {
+            Store s = new Store(this);
+            if (s.sp == null || s.sp.getBoolean("cityAuto", false)) return;
+            s.sp.edit().putBoolean("cityAuto", true).apply();
+            if (s.sp.contains("city")) return;
+            if (checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            android.location.LocationManager lm =
+                    (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+            if (lm == null) return;
+            android.location.Location best = null;
+            String[] ps = {android.location.LocationManager.NETWORK_PROVIDER,
+                    android.location.LocationManager.GPS_PROVIDER,
+                    android.location.LocationManager.PASSIVE_PROVIDER};
+            for (int i = 0; i < ps.length; i++) {
+                try {
+                    android.location.Location l = lm.getLastKnownLocation(ps[i]);
+                    if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                } catch (Throwable t) { }
+            }
+            if (best != null) s.setCity(Cities.nearest(best.getLatitude(), best.getLongitude()));
+        } catch (Throwable t) { }
     }
 }
