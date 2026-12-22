@@ -15,7 +15,19 @@ public class FakeStore extends Store {
     public int dhikrCount(boolean s, int i) { return new int[]{1,3,40,1,1,2,0,7,1,0}[i]; }
     public void tapDhikr(boolean s, int i, int t) {}
     public void resetDhikr(boolean s, int i) {}
-    public boolean goal(int i) { return new boolean[]{true,true,true,false,true,false}[i]; }
+    String[] ug = new String[0];
+    public String[] userGoals() { return ug; }
+    public int goalCount() { return com.pixelforge.ramadan.Adhkar.GOALS.length + ug.length; }
+    public String goalText(int i) { return i < com.pixelforge.ramadan.Adhkar.GOALS.length ? com.pixelforge.ramadan.Adhkar.GOALS[i][0] : ug[i - com.pixelforge.ramadan.Adhkar.GOALS.length]; }
+    public boolean addGoal(String t) {
+        String[] n = new String[ug.length + 1];
+        for (int i = 0; i < ug.length; i++) n[i] = ug[i];
+        n[ug.length] = t; ug = n; return true;
+    }
+    public boolean goal(int i) {
+        boolean[] b = {true,true,true,false,true,false,false,false};
+        return i < b.length && b[i];
+    }
     public void toggleGoal(int i) {}
     public int streak() { return 6; }
 }
